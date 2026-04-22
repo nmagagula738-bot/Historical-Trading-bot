@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TradingBot ZAR - Professional Trading Dashboard</title>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0e27 0%, #0f1235 100%);
+            color: #e0e0e0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Main container with fixed header and scrollable content */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #0d1117 0%, #1a1f2e 100%);
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 3px solid #00ff88;
+            flex-wrap: wrap;
+            gap: 15px;
+            flex-shrink: 0;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .header h1 {
+            margin: 0;
+            background: linear-gradient(135deg, #00ff88, #00b8ff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-size: 1.8rem;
+        }
+
+        .header h1 small {
+            font-size: 0.8rem;
+            color: #6c7a89;
+            background: none;
+            -webkit-background-clip: unset;
+            background-clip: unset;
+            color: #6c7a89;
+        }
+
+        .status {
+            padding: 8px 20px;
+            border-radius: 50px;
+            font-weight: bold;
+            display: inline-block;
+        }
+
+        .status.stopped {
+            background: linear-gradient(135deg, #ff3366, #ff0044);
+            color: #fff;
+            box-shadow: 0 0 10px rgba(255,51,102,0.5);
+        }
+
+        .status.running {
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            color: #000;
+            animation: pulse 1.5s infinite;
+            box-shadow: 0 0 15px rgba(0,255,136,0.5);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.05); }
+        }
+
+        .btn {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            margin: 5px;
+            transition: all 0.3s ease;
+            font-size: 14px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.1);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            color: #000;
+            box-shadow: 0 2px 8px rgba(0,255,136,0.3);
+        }
+        .btn-stop {
+            background: linear-gradient(135deg, #ff3366, #ff0044);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(255,51,102,0.3);
+        }
+        .btn-backtest {
+            background: linear-gradient(135deg, #ffaa00, #ff8800);
+            color: #000;
+            box-shadow: 0 2px 8px rgba(255,170,0,0.3);
+        }
+        .btn-upload {
+            background: linear-gradient(135deg, #4a90e2, #3570b0);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(74,144,226,0.3);
+        }
+        .btn-clear {
+            background: linear-gradient(135deg, #6c757d, #495057);
+            color: #fff;
+        }
+        .btn-flatten {
+            background: linear-gradient(135deg, #ff4444, #cc0000);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(255,68,68,0.3);
+        }
+        .btn-refresh {
+            background: linear-gradient(135deg, #17a2b8, #0d6e7e);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(23,162,184,0.3);
+        }
+
+        /* Scrollable content area */
+        .content-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 20px 20px 20px;
+        }
+
+        /* Custom scrollbar */
+        .content-area::-webkit-scrollbar,
+        .log::-webkit-scrollbar,
+        #recent-trades::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .content-area::-webkit-scrollbar-track,
+        .log::-webkit-scrollbar-track,
+        #recent-trades::-webkit-scrollbar-track {
+            background: #1a1f2e;
+            border-radius: 4px;
+        }
+
+        .content-area::-webkit-scrollbar-thumb,
+        .log::-webkit-scrollbar-thumb,
+        #recent-trades::-webkit-scrollbar-thumb {
+            background: linear-gradient(135deg, #00ff88, #00b8ff);
+            border-radius: 4px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            padding: 20px 0;
+        }
+
+        .card {
+            background: linear-gradient(135deg, rgba(26,31,46,0.95) 0%, rgba(20,25,45,0.95) 100%);
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            border: 1px solid rgba(0,255,136,0.2);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(0,255,136,0.5);
+            box-shadow: 0 8px 25px rgba(0,255,136,0.15);
+        }
+
+        .card h3 {
+            color: #8a9bb5;
+            margin-bottom: 15px;
+            font-size: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .value {
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .value.positive {
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .value.negative {
+            background: linear-gradient(135deg, #ff3366, #ff0044);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .section {
+            background: linear-gradient(135deg, rgba(26,31,46,0.95) 0%, rgba(20,25,45,0.95) 100%);
+            margin-bottom: 20px;
+            padding: 20px;
+            border-radius: 15px;
+            border: 1px solid rgba(0,255,136,0.2);
+            backdrop-filter: blur(10px);
+        }
+
+        .section h3 {
+            margin-bottom: 15px;
+            background: linear-gradient(135deg, #00ff88, #00b8ff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .form-control, .timeframe-select {
+            padding: 12px;
+            margin: 8px 0;
+            width: 100%;
+            max-width: 400px;
+            border-radius: 8px;
+            background: rgba(13,17,23,0.9);
+            color: #fff;
+            border: 1px solid rgba(0,255,136,0.3);
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .form-control:focus, .timeframe-select:focus {
+            outline: none;
+            border-color: #00ff88;
+            box-shadow: 0 0 10px rgba(0,255,136,0.3);
+        }
+
+        .log {
+            background: rgba(10,14,23,0.95);
+            height: 400px;
+            overflow-y: auto;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(0,255,136,0.2);
+        }
+
+        .log-entry {
+            padding: 5px;
+            margin: 2px 0;
+            border-left: 3px solid #888;
+            transition: all 0.2s ease;
+        }
+
+        .log-entry:hover {
+            background: rgba(0,255,136,0.05);
+            transform: translateX(5px);
+        }
+
+        .log-entry.analysis { border-left-color: #4a90e2; }
+        .log-entry.trade { border-left-color: #ffaa00; }
+        .log-entry.success { border-left-color: #00ff88; }
+        .log-entry.error { border-left-color: #ff3366; }
+        .log-entry.warning { border-left-color: #ffaa00; }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+        }
+
+        .trade-item {
+            background: rgba(13,17,23,0.9);
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 5px;
+            border-left: 3px solid #00ff88;
+            font-size: 12px;
+            transition: all 0.3s ease;
+        }
+
+        .trade-item:hover {
+            transform: translateX(5px);
+            background: rgba(0,255,136,0.05);
+        }
+
+        .trade-item.profit { border-left-color: #00ff88; }
+        .trade-item.loss { border-left-color: #ff3366; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .stat-box {
+            background: rgba(13,17,23,0.9);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid rgba(0,255,136,0.1);
+            transition: all 0.3s ease;
+        }
+
+        .stat-box:hover {
+            transform: translateY(-3px);
+            border-color: rgba(0,255,136,0.3);
+            box-shadow: 0 5px 15px rgba(0,255,136,0.1);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #8a9bb5;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #00ff88, #00b8ff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .flex-row {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+        }
+
+        .flex-row > div {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        .candle-info {
+            background: rgba(13,17,23,0.9);
+            padding: 15px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 13px;
+            border: 1px solid rgba(0,255,136,0.2);
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background: rgba(26,31,46,0.9);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ff88, #00b8ff);
+            transition: width 0.3s;
+            width: 0%;
+            box-shadow: 0 0 10px rgba(0,255,136,0.5);
+        }
+
+        /* Scroll to bottom button */
+        .scroll-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            color: #000;
+            border: none;
+            border-radius: 50px;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-weight: bold;
+            z-index: 1000;
+            opacity: 0.8;
+            transition: all 0.3s;
+            box-shadow: 0 2px 10px rgba(0,255,136,0.3);
+        }
+
+        .scroll-btn:hover {
+            opacity: 1;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,255,136,0.5);
+        }
+
+        @media (max-width: 768px) {
+            .header { flex-direction: column; }
+            .cards { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="header">
+        <div>
+            <h1>🚀 TradingBot ZAR <small>Professional Trading Dashboard</small></h1>
+        </div>
+        <div>
+            <span id="bot-status" class="status stopped">STOPPED</span>
+            <div class="button-group">
+                <button id="start-btn" class="btn btn-start">▶ START TRADING</button>
+                <button id="stop-btn" class="btn btn-stop">⏹ STOP</button>
+                <button id="backtest-btn" class="btn btn-backtest">🔄 BACKTEST</button>
+                <button id="flatten-btn" class="btn btn-flatten">⚡ FLATTEN</button>
+                <button id="refresh-btn" class="btn btn-refresh">🔄 REFRESH</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="content-area">
+        <!-- Account Cards -->
+        <div class="cards">
+            <div class="card">
+                <h3>💰 Balance (ZAR)</h3>
+                <div id="balance" class="value positive">R1000.00</div>
+            </div>
+            <div class="card">
+                <h3>📊 Equity (ZAR)</h3>
+                <div id="equity" class="value positive">R1000.00</div>
+            </div>
+            <div class="card">
+                <h3>✅ Total Profit</h3>
+                <div id="total-profit" class="value positive">R0.00</div>
+            </div>
+            <div class="card">
+                <h3>❌ Total Loss</h3>
+                <div id="total-loss" class="value positive">R0.00</div>
+            </div>
+        </div>
+
+        <!-- Current Candle Information -->
+        <div class="section">
+            <h3>📊 CURRENT CANDLE ANALYSIS</h3>
+            <div id="candle-info" class="candle-info">Waiting for candle data...</div>
+        </div>
+
+        <!-- Timeframe Selection Section -->
+        <div class="section">
+            <h3>⏰ TIMEFRAME SELECTION</h3>
+            <div class="flex-row">
+                <div>
+                    <label>Select Trading Timeframe:</label>
+                    <select id="timeframe-select" class="timeframe-select">
+                        <option value="5m" selected>5 Minutes</option>
+                        <option value="15m">15 Minutes</option>
+                        <option value="30m">30 Minutes</option>
+                        <option value="1h">1 Hour</option>
+                        <option value="2h">2 Hours</option>
+                        <option value="1d">1 Day</option>
+                        <option value="1w">1 Week</option>
+                        <option value="1M">1 Month</option>
+                    </select>
+                </div>
+                <div>
+                    <button id="apply-timeframe-btn" class="btn btn-start">Apply Timeframe</button>
+                </div>
+            </div>
+            <div id="current-timeframe-display" class="candle-info" style="margin-top: 10px;">
+                Current Timeframe: <strong>5 minutes</strong>
+            </div>
+        </div>
+
+        <!-- CSV Upload Section -->
+        <div class="section">
+            <h3>📁 CSV DATA UPLOAD</h3>
+            <div class="flex-row">
+                <div>
+                    <label>Dataset Name:</label>
+                    <input type="text" id="dataset-name" class="form-control" placeholder="e.g., EURUSD_2024" value="EURUSD_2024">
+                </div>
+                <div>
+                    <label>CSV File (candlestick data):</label>
+                    <input type="file" id="csv-file" class="form-control" accept=".csv">
+                </div>
+                <div>
+                    <button id="upload-btn" class="btn btn-upload">📤 UPLOAD CSV</button>
+                </div>
+            </div>
+            <div style="margin-top: 15px; font-size: 12px; color: #8a9bb5; padding: 10px; background: rgba(13,17,23,0.9); border-radius: 8px;">
+                <strong>CSV Format Required:</strong><br>
+                Columns: timestamp, open, high, low, close, volume<br>
+                Timestamp format: DD.MM.YYYY HH:MM:SS.ms (e.g., 01.01.2024 00:00:00.000)<br>
+                <strong>Note:</strong> Each row represents one candlestick
+            </div>
+        </div>
+
+        <!-- Performance Statistics Section -->
+        <div class="section">
+            <h3>📊 PERFORMANCE STATISTICS</h3>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="stat-label">Total Trades</div>
+                    <div id="total-trades" class="stat-value">0</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Winning Trades</div>
+                    <div id="winning-trades" class="stat-value">0</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Losing Trades</div>
+                    <div id="losing-trades" class="stat-value">0</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Win Rate</div>
+                    <div id="win-rate" class="stat-value">0%</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Net P&L</div>
+                    <div id="net-pnl" class="stat-value">R0.00</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Open Positions</div>
+                    <div id="open-positions" class="stat-value">0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Trading Logs -->
+        <div class="section">
+            <h3>📝 LIVE TRADING LOGS
+                <button id="clear-logs-btn" class="btn btn-clear" style="padding: 5px 15px; font-size: 12px;">Clear Logs</button>
+            </h3>
+            <div id="log" class="log">
+                <div class="log-entry success">✅ System ready for candle trading</div>
+                <div class="log-entry info">📊 Upload CSV data to start trading</div>
+                <div class="log-entry info">💰 Trading in South African Rand (ZAR) with R1000 starting balance</div>
+            </div>
+        </div>
+
+        <!-- Recent Trades -->
+        <div class="section">
+            <h3>🔄 RECENT TRADES</h3>
+            <div id="recent-trades" style="max-height: 300px; overflow-y: auto;">
+                <div style="color: #8a9bb5; text-align: center; padding: 20px;">No trades yet. Start the bot to see trades...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Scroll to bottom button -->
+<button id="scroll-to-bottom" class="scroll-btn">↓ Scroll to Bottom</button>
+
+<script>
+    const socket = io();
+    let isRunning = false;
+    let autoScrollEnabled = false; // Disabled by default - NO AUTO SCROLL!
+
+    // Helper function to add log messages (NO AUTO SCROLL)
+    function log(msg, type = 'info') {
+        const logDiv = document.getElementById('log');
+        const time = new Date().toLocaleTimeString();
+        const logEntry = document.createElement('div');
+        logEntry.className = `log-entry ${type}`;
+        logEntry.innerHTML = `[${time}] ${msg}`;
+        logDiv.appendChild(logEntry);
+
+        // NEVER auto-scroll - user controls scrolling
+        // Keep only last 500 messages
+        while (logDiv.children.length > 500) {
+            logDiv.removeChild(logDiv.children[0]);
+        }
+    }
+
+    // Scroll to bottom function (only when user clicks button)
+    function scrollToBottom() {
+        const logDiv = document.getElementById('log');
+        logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    // Update account display
+    function updateAccountDisplay(account) {
+        console.log("Updating account display:", account);
+
+        const balanceElement = document.getElementById('balance');
+        const equityElement = document.getElementById('equity');
+        const profitElement = document.getElementById('total-profit');
+        const lossElement = document.getElementById('total-loss');
+
+        if (balanceElement) balanceElement.textContent = `R${(account.balance || 0).toFixed(2)}`;
+        if (equityElement) equityElement.textContent = `R${(account.equity || 0).toFixed(2)}`;
+        if (profitElement) {
+            profitElement.textContent = `R${(account.total_profit || 0).toFixed(2)}`;
+        }
+        if (lossElement) {
+            lossElement.textContent = `R${(account.total_loss || 0).toFixed(2)}`;
+        }
+
+        const netPnl = (account.total_profit || 0) - (account.total_loss || 0);
+        const netPnlElement = document.getElementById('net-pnl');
+        if (netPnlElement) {
+            netPnlElement.textContent = `R${netPnl.toFixed(2)}`;
+        }
+    }
+
+    // Update bot status UI
+    function updateBotStatus(running) {
+        isRunning = running;
+        const statusSpan = document.getElementById('bot-status');
+        if (running) {
+            statusSpan.textContent = "RUNNING";
+            statusSpan.className = "status running";
+        } else {
+            statusSpan.textContent = "STOPPED";
+            statusSpan.className = "status stopped";
+        }
+    }
+
+    // Add trade to recent trades list
+    function addTradeToUI(trade) {
+        console.log("Adding trade to UI:", trade);
+        const tradesDiv = document.getElementById('recent-trades');
+
+        if (tradesDiv.children.length === 1 && tradesDiv.children[0].textContent.includes("No trades yet")) {
+            tradesDiv.innerHTML = '';
+        }
+
+        const tradeDiv = document.createElement('div');
+        const isProfit = trade.pnl >= 0;
+        tradeDiv.className = `trade-item ${isProfit ? 'profit' : 'loss'}`;
+
+        const pnlPercent = trade.entry_price ? ((trade.pnl / trade.entry_price) * 100).toFixed(2) : '0';
+        const entryTime = trade.entry_time ? new Date(trade.entry_time).toLocaleString() : 'N/A';
+        const exitTime = trade.exit_time ? new Date(trade.exit_time).toLocaleString() : 'N/A';
+
+        tradeDiv.innerHTML = `
+            <strong>${trade.type || 'UNKNOWN'}</strong> |
+            Entry: R${(trade.entry_price || 0).toFixed(5)} |
+            Exit: R${(trade.exit_price || 0).toFixed(5)}<br>
+            P&L: <strong style="color: ${isProfit ? '#00ff88' : '#ff3366'}">
+                R${(trade.pnl || 0).toFixed(2)} (${pnlPercent}%)
+            </strong><br>
+            ${trade.reasoning ? `<small>📝 ${trade.reasoning.substring(0, 150)}${trade.reasoning.length > 150 ? '...' : ''}</small><br>` : ''}
+            <small>⏰ Entry: ${entryTime} | Exit: ${exitTime}</small>
+        `;
+
+        tradesDiv.insertBefore(tradeDiv, tradesDiv.firstChild);
+
+        while (tradesDiv.children.length > 50) {
+            tradesDiv.removeChild(tradesDiv.lastChild);
+        }
+    }
+
+    // Update performance stats
+    function updatePerformanceStats(data) {
+        console.log("Updating performance stats:", data);
+
+        const totalTrades = document.getElementById('total-trades');
+        const winningTrades = document.getElementById('winning-trades');
+        const losingTrades = document.getElementById('losing-trades');
+        const winRate = document.getElementById('win-rate');
+        const openPositions = document.getElementById('open-positions');
+
+        if (totalTrades) totalTrades.textContent = data.total_trades || 0;
+        if (winningTrades) winningTrades.textContent = data.winning_trades || 0;
+        if (losingTrades) losingTrades.textContent = data.losing_trades || 0;
+        if (winRate) winRate.textContent = `${(data.win_rate || 0).toFixed(1)}%`;
+        if (openPositions) openPositions.textContent = data.open_positions || 0;
+    }
+
+    // Update candle information display
+    function updateCandleInfo(candle) {
+        console.log("Updating candle info:", candle);
+        const candleInfoDiv = document.getElementById('candle-info');
+        const body = Math.abs(candle.close - candle.open);
+        const totalRange = candle.high - candle.low;
+        const bodyPercent = totalRange > 0 ? ((body / totalRange) * 100).toFixed(1) : '0';
+        const direction = candle.close > candle.open ? 'BULLISH 📈' : 'BEARISH 📉';
+        const color = candle.close > candle.open ? '#00ff88' : '#ff3366';
+
+        candleInfoDiv.innerHTML = `
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
+                <div><strong>🕐 Timestamp:</strong> ${candle.timestamp || 'N/A'}</div>
+                <div><strong>📈 Open:</strong> <span style="color: #00ff88">R${candle.open.toFixed(5)}</span></div>
+                <div><strong>📈 High:</strong> <span style="color: #00ff88">R${candle.high.toFixed(5)}</span></div>
+                <div><strong>📉 Low:</strong> <span style="color: #ff3366">R${candle.low.toFixed(5)}</span></div>
+                <div><strong>📊 Close:</strong> <span style="color: ${color}">R${candle.close.toFixed(5)}</span></div>
+                <div><strong>📦 Volume:</strong> ${candle.volume.toFixed(2)}</div>
+                <div><strong>🎯 Direction:</strong> <span style="color: ${color}">${direction}</span></div>
+                <div><strong>📏 Body Size:</strong> R${body.toFixed(5)} (${bodyPercent}% of range)</div>
+                <div><strong>📊 Range:</strong> R${totalRange.toFixed(5)}</div>
+            </div>
+        `;
+    }
+
+    // API wrapper
+    async function api(url, method = "POST", body = null) {
+        try {
+            const options = {
+                method: method,
+                headers: body ? {'Content-Type': 'application/json'} : {}
+            };
+            if (body) {
+                options.body = JSON.stringify(body);
+            }
+
+            const res = await fetch(url, options);
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.error || `HTTP ${res.status}`);
+            }
+
+            return data;
+        } catch (err) {
+            log(`API Error: ${err.message}`, "error");
+            throw err;
+        }
+    }
+
+    // Load account status from backend
+    async function loadAccountStatus() {
+        try {
+            const account = await api('/api/account_status', "GET");
+            updateAccountDisplay(account);
+            return account;
+        } catch (err) {
+            console.error("Could not load account status:", err);
+            return null;
+        }
+    }
+
+    // Load trades history
+    async function loadTradesHistory() {
+        try {
+            const data = await api('/api/trades_history', "GET");
+            if (data.trades && data.trades.length > 0) {
+                const tradesDiv = document.getElementById('recent-trades');
+                tradesDiv.innerHTML = '';
+                data.trades.slice().reverse().forEach(trade => {
+                    addTradeToUI(trade);
+                });
+            }
+        } catch (err) {
+            console.error("Could not load trades history:", err);
+        }
+    }
+
+    // Load current timeframe on page load
+    async function loadCurrentTimeframe() {
+        try {
+            const result = await api('/api/get_timeframes', "GET");
+            if (result.current) {
+                const timeframeNames = {
+                    '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes',
+                    '1h': '1 hour', '2h': '2 hours', '1d': '1 day', '1w': '1 week', '1M': '1 month'
+                };
+                document.getElementById('current-timeframe-display').innerHTML = `Current Timeframe: <strong>${timeframeNames[result.current]}</strong>`;
+                document.getElementById('timeframe-select').value = result.current;
+            }
+        } catch (err) {
+            console.error("Could not load timeframe:", err);
+        }
+    }
+
+    // ================= SOCKET EVENT HANDLERS =================
+    socket.on('connect', () => {
+        log("Connected to trading server", "success");
+        loadAccountStatus();
+        loadTradesHistory();
+        loadCurrentTimeframe();
+    });
+
+    socket.on('disconnect', () => {
+        log("Disconnected from server", "error");
+        updateBotStatus(false);
+    });
+
+    socket.on('update', (data) => {
+        if (data && data.message) {
+            const type = data.type || 'info';
+            log(data.message, type);
+        }
+    });
+
+    socket.on('account_update', (account) => {
+        console.log("Account update received:", account);
+        updateAccountDisplay(account);
+    });
+
+    socket.on('trade_update', (trade) => {
+        console.log("Trade update received:", trade);
+        addTradeToUI(trade);
+
+        if (trade.pnl !== undefined) {
+            const result = trade.pnl >= 0 ? 'PROFIT' : 'LOSS';
+            log(`${trade.type} trade closed: ${result} of R${Math.abs(trade.pnl).toFixed(2)}`, "trade");
+        } else if (trade.type && trade.entry_price) {
+            log(`NEW ${trade.type} trade opened at R${trade.entry_price.toFixed(5)}`, "trade");
+        }
+
+        loadAccountStatus();
+    });
+
+    socket.on('performance_summary', (data) => {
+        console.log("Performance summary received:", data);
+        updatePerformanceStats(data);
+        log(`Performance - Trades: ${data.total_trades}, Win Rate: ${(data.win_rate || 0).toFixed(1)}%, Net P&L: R${((data.total_profit || 0) - (data.total_loss || 0)).toFixed(2)}`, "success");
+    });
+
+    socket.on('backtest_complete', (data) => {
+        console.log("Backtest complete:", data);
+        log(`Backtest completed! Final Balance: R${(data.balance || 0).toFixed(2)} | Total P&L: R${(data.final_pnl || 0).toFixed(2)}`, "success");
+        updateBotStatus(false);
+        loadAccountStatus();
+    });
+
+    socket.on('backtest_progress', (data) => {
+        console.log("Backtest progress:", data);
+        const progressFill = document.getElementById('progress-fill');
+        if (progressFill) {
+            progressFill.style.width = `${data.progress}%`;
+        }
+    });
+
+    socket.on('candle_update', (candle) => {
+        console.log("Candle update received:", candle);
+        updateCandleInfo(candle);
+    });
+
+    // ================= BUTTON HANDLERS =================
+    document.getElementById('start-btn').onclick = async () => {
+        if (isRunning) {
+            log("Bot is already running!", "warning");
+            return;
+        }
+
+        try {
+            const dataset = document.getElementById('dataset-name').value;
+            log(`Starting bot with dataset: ${dataset}...`, "info");
+
+            const result = await api('/api/start_bot', "POST", {
+                dataset_name: dataset
+            });
+
+            if (result.status === 'running') {
+                updateBotStatus(true);
+                log(result.message || "Bot started successfully!", "success");
+                loadAccountStatus();
+            } else if (result.status === 'already_running') {
+                updateBotStatus(true);
+                log("Bot was already running", "warning");
+            }
+        } catch (err) {
+            log(`Failed to start bot: ${err.message}`, "error");
+        }
+    };
+
+    document.getElementById('stop-btn').onclick = async () => {
+        if (!isRunning) {
+            log("Bot is not running!", "warning");
+            return;
+        }
+
+        try {
+            log("Stopping bot...", "info");
+            const result = await api('/api/stop_bot', "POST");
+            updateBotStatus(false);
+            log(result.message || "Bot stopped successfully!", "success");
+        } catch (err) {
+            log(`Failed to stop bot: ${err.message}`, "error");
+        }
+    };
+
+    document.getElementById('backtest-btn').onclick = async () => {
+        if (isRunning) {
+            log("Please stop the bot before running backtest", "warning");
+            return;
+        }
+
+        try {
+            const dataset = document.getElementById('dataset-name').value;
+            log(`Starting backtest on dataset: ${dataset}...`, "info");
+
+            const result = await api('/api/run_backtest', "POST", {
+                dataset_name: dataset
+            });
+
+            if (result.status === 'started') {
+                updateBotStatus(true);
+                log(result.message || "Backtest started!", "success");
+            }
+        } catch (err) {
+            log(`Backtest failed: ${err.message}`, "error");
+        }
+    };
+
+    document.getElementById('apply-timeframe-btn').onclick = async () => {
+        try {
+            const timeframe = document.getElementById('timeframe-select').value;
+            log(`Applying timeframe: ${timeframe}...`, "info");
+
+            const result = await api('/api/set_timeframe', "POST", {
+                timeframe: timeframe
+            });
+
+            log(result.message, "success");
+
+            const timeframeNames = {
+                '5m': '5 minutes', '15m': '15 minutes', '30m': '30 minutes',
+                '1h': '1 hour', '2h': '2 hours', '1d': '1 day', '1w': '1 week', '1M': '1 month'
+            };
+            document.getElementById('current-timeframe-display').innerHTML = `Current Timeframe: <strong>${timeframeNames[timeframe]}</strong>`;
+
+        } catch (err) {
+            log(`Failed to set timeframe: ${err.message}`, "error");
+        }
+    };
+
+    document.getElementById('upload-btn').onclick = async () => {
+        try {
+            const fileInput = document.getElementById('csv-file');
+            const dataset = document.getElementById('dataset-name').value;
+
+            if (!fileInput.files.length) {
+                log("Please select a CSV file first", "error");
+                alert("Please select a CSV file first");
+                return;
+            }
+
+            const file = fileInput.files[0];
+            if (!file.name.endsWith('.csv')) {
+                log("Please upload a CSV file", "error");
+                alert("Please upload a CSV file");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("dataset_name", dataset);
+
+            log(`Uploading data from "${file.name}" as dataset "${dataset}"...`, "info");
+
+            const res = await fetch('/api/upload_csv', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.error || "Upload failed");
+            }
+
+            log(`${data.message} - Ready for trading!`, "success");
+            fileInput.value = '';
+
+        } catch (err) {
+            console.error(err);
+            log(`Upload failed: ${err.message}`, "error");
+            alert(`Upload failed: ${err.message}`);
+        }
+    };
+
+    document.getElementById('flatten-btn').onclick = async () => {
+        try {
+            const result = await api('/api/emergency_flatten', "POST");
+            log(result.message || "All positions flattened", "warning");
+            loadAccountStatus();
+        } catch (err) {
+            log(`Failed to flatten positions: ${err.message}`, "error");
+        }
+    };
+
+    document.getElementById('refresh-btn').onclick = async () => {
+        log("Refreshing data...", "info");
+        await loadAccountStatus();
+        await loadTradesHistory();
+        await loadCurrentTimeframe();
+        log("Data refreshed!", "success");
+    };
+
+    document.getElementById('clear-logs-btn').onclick = () => {
+        const logDiv = document.getElementById('log');
+        logDiv.innerHTML = '<div class="log-entry success">Logs cleared. System ready.</div>';
+        log("Logs cleared by user", "info");
+    };
+
+    // Scroll to bottom button
+    document.getElementById('scroll-to-bottom').onclick = () => {
+        scrollToBottom();
+    };
+</script>
+
+</body>
+</html>
